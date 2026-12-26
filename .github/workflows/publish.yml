@@ -23,6 +23,11 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
+      - name: Check tag matches package version
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          [ "$V" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME != package.json $V"; exit 1; }
+
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test
