@@ -565,7 +565,6 @@ describe('slip2sure provider', () => {
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': 'fake_key',
-          'x-api-version': '2026-12-08',
         },
         body: JSON.stringify({ payload: 'qr_payload_data' }),
       },

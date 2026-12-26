@@ -44,7 +44,6 @@ export function slip2sure(config: Slip2SureProviderConfig): Provider {
           headers: {
             'Content-Type': 'application/json',
             'x-api-key': apiKey,
-            'x-api-version': '2026-12-08',
           },
           body: JSON.stringify({ payload, validate }),
         },
