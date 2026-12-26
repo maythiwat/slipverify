@@ -530,3 +530,104 @@ describe('easyslip provider', () => {
     )
   })
 })
+
+import { slip2sure } from '../providers/slip2sure'
+
+describe('slip2sure provider', () => {
+  const mockError = (status: number, result: string) =>
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status,
+      headers: new Headers(),
+      json: () => Promise.resolve({ result, message: result }),
+    })
+
+  it('calls Slip2Sure API correctly and processes success response', async () => {
+    const body = {
+      kind: 'bank',
+      info: { transRef: '016038143702ATF07422', amount: 100 },
+      credit: { usage: 1 },
+      is_exist: false,
+    }
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(body),
+    })
+
+    const provider = slip2sure({ apiKey: 'fake_key' })
+    const result = await provider.inquiry('qr_payload_data')
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api.slip2sure.com/api/v0/slip/v1/verifyByPayload',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': 'fake_key',
+        },
+        body: JSON.stringify({ payload: 'qr_payload_data' }),
+      },
+    )
+    expect(result).toEqual({ valid: true, data: body })
+  })
+
+  it('returns valid false for SLIP_NOT_EXIST (404)', async () => {
+    mockError(404, 'SLIP_NOT_EXIST')
+
+    const result = await slip2sure({ apiKey: 'fake_key' }).inquiry('qr_payload')
+
+    expect(result.valid).toBe(false)
+  })
+
+  it.each([
+    ['passes', { passed: true, failed: [] }, true],
+    ['fails', { passed: false, failed: ['amount'] }, false],
+    ['is missing from the response', undefined, false],
+  ])(
+    'sends validate and maps valid when the result %s',
+    async (_, validate_result, expected) => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({ kind: 'bank', info: {}, validate_result }),
+      })
+      const validate = {
+        amount: 100,
+        receivers: [{ account: '1234556780' }],
+        check_duplicate: true,
+      }
+
+      const result = await slip2sure({ apiKey: 'fake_key', validate }).inquiry(
+        'qr_payload',
+      )
+
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
+        payload: 'qr_payload',
+        validate,
+      })
+      expect(result.valid).toBe(expected)
+      expect(result.data).toMatchObject({ kind: 'bank' })
+    },
+  )
+
+  it('throws on SLIP_PENDING (404) instead of reporting an invalid slip', async () => {
+    mockError(404, 'SLIP_PENDING')
+
+    await expect(
+      slip2sure({ apiKey: 'fake_key' }).inquiry('qr_payload'),
+    ).rejects.toMatchObject({
+      provider: 'slip2sure',
+      response: { status: 404, body: { result: 'SLIP_PENDING' } },
+    })
+  })
+
+  it('throws on HTTP error', async () => {
+    mockError(401, 'UNAUTHORIZED')
+
+    await expect(
+      slip2sure({ apiKey: 'bad_key' }).inquiry('qr_payload'),
+    ).rejects.toThrow('slip2sure API error (HTTP 401)')
+  })
+})
