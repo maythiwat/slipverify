@@ -33,12 +33,15 @@ npm install slipverify
 
 **3rd Party Providers** (Bank Slip QR):
 
-| Provider   | Credentials                |
-| ---------- | -------------------------- |
-| `rdcw`     | `clientId`, `clientSecret` |
-| `slipok`   | `branchId`, `apiKey`       |
-| `thunder`  | `apiKey`                   |
-| `easyslip` | `accessToken`              |
+| Provider    | Credentials                |
+| ----------- | -------------------------- |
+| `rdcw`      | `clientId`, `clientSecret` |
+| `slipok`    | `branchId`, `apiKey`       |
+| `thunder`   | `apiKey`                   |
+| `easyslip`  | `accessToken`              |
+| `slip2sure` | `apiKey`                   |
+
+> `slip2sure` also accepts TrueMoney slip QR.
 
 **Non-Bank Providers:**
 
@@ -88,6 +91,7 @@ import {
   slipok,
   thunder,
   easyslip,
+  slip2sure,
   truemoney,
 } from 'slipverify/providers'
 
@@ -118,6 +122,12 @@ await inquiry({
 // EasySlip
 await inquiry({
   provider: easyslip({ accessToken: '...' }),
+  payload: '00020101021129370016A00000067701...',
+})
+
+// Slip2Sure
+await inquiry({
+  provider: slip2sure({ apiKey: '...' }),
   payload: '00020101021129370016A00000067701...',
 })
 
