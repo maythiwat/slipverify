@@ -581,6 +581,38 @@ describe('slip2sure provider', () => {
     expect(result.valid).toBe(false)
   })
 
+  it.each([
+    ['passes', { passed: true, failed: [] }, true],
+    ['fails', { passed: false, failed: ['amount'] }, false],
+    ['is missing from the response', undefined, false],
+  ])(
+    'sends validate and maps valid when the result %s',
+    async (_, validate_result, expected) => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({ kind: 'bank', info: {}, validate_result }),
+      })
+      const validate = {
+        amount: 100,
+        receivers: [{ account: '1234556780' }],
+        check_duplicate: true,
+      }
+
+      const result = await slip2sure({ apiKey: 'fake_key', validate }).inquiry(
+        'qr_payload',
+      )
+
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
+        payload: 'qr_payload',
+        validate,
+      })
+      expect(result.valid).toBe(expected)
+      expect(result.data).toMatchObject({ kind: 'bank' })
+    },
+  )
+
   it('throws on SLIP_PENDING (404) instead of reporting an invalid slip', async () => {
     mockError(404, 'SLIP_PENDING')
 

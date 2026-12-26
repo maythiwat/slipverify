@@ -138,6 +138,30 @@ await inquiry({
 })
 ```
 
+### Slip2Sure: Validate
+
+Pass `validate` to have Slip2Sure check the amount, transfer time, receiver and duplicates. `valid` is then `true` only if every condition passes.
+
+```typescript
+const result = await inquiry({
+  provider: slip2sure({
+    apiKey: '...',
+    validate: {
+      amount: 100,
+      max_age: 60, // minutes, or an ISO 8601 time with offset
+      receivers: [{ account: '1234556780' }, { promptpay: '0881112222' }],
+      check_duplicate: true,
+    },
+  }),
+  payload: '00020101021129370016A00000067701...',
+})
+
+// When valid is false, `validate_result.failed` in result.data lists the
+// failed conditions, e.g. ['amount']. It is absent if the slip was not found.
+```
+
+Conditions that are not sent are not checked. See the [Slip2Sure docs](https://docs.slip2sure.com/validate) for all options.
+
 ## Error Handling
 
 All API errors throw `SlipVerifyError` with full HTTP response context:

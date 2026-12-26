@@ -5,4 +5,9 @@ export { scb, type ScbProviderConfig } from './scb'
 export { slipok, type SlipOkProviderConfig } from './slipok'
 export { thunder, type ThunderProviderConfig } from './thunder'
 export { easyslip, type EasySlipProviderConfig } from './easyslip'
-export { slip2sure, type Slip2SureProviderConfig } from './slip2sure'
+export {
+  slip2sure,
+  type Slip2SureProviderConfig,
+  type Slip2SureReceiver,
+  type Slip2SureValidate,
+} from './slip2sure'
