@@ -361,7 +361,7 @@ describe('slipok provider', () => {
   })
 })
 
-import { thunder } from '../providers/thunder'
+import { thunder, type ThunderValidate } from '../providers/thunder'
 
 describe('thunder provider', () => {
   it('calls Thunder API correctly and processes success response', async () => {
@@ -445,7 +445,7 @@ describe('thunder provider', () => {
   })
 })
 
-import { easyslip } from '../providers/easyslip'
+import { easyslip, type EasySlipValidate } from '../providers/easyslip'
 
 describe('easyslip provider', () => {
   it('calls EasySlip v2 API correctly and processes success response', async () => {
@@ -629,5 +629,136 @@ describe('slip2sure provider', () => {
     await expect(
       slip2sure({ apiKey: 'bad_key' }).inquiry('qr_payload'),
     ).rejects.toThrow('slip2sure API error (HTTP 401)')
+  })
+})
+
+describe('slip checks shared across providers', () => {
+  const TRUEMONEY_PAYLOAD = '0049000201...'
+
+  const mockResponse = (status: number, body: unknown) =>
+    mockFetch.mockResolvedValueOnce({
+      ok: status < 400,
+      status,
+      headers: new Headers(),
+      json: () => Promise.resolve(body),
+    })
+  const sentBody = () => JSON.parse(mockFetch.mock.calls[0][1].body)
+
+  it('truemoney returns valid false when the transaction is not found', async () => {
+    const body = { status: 'err', err: 'Transaction not found' }
+    mockResponse(400, body)
+
+    const result = await truemoney({ accessToken: 't' }).inquiry(
+      TRUEMONEY_PAYLOAD,
+    )
+
+    expect(result).toEqual({ valid: false, data: body })
+  })
+
+  it.each([
+    [0, true],
+    [1, false],
+  ])('rdcw verifies TrueMoney slips (code %i)', async (code, expected) => {
+    mockResponse(200, { code, data: { amount: 100 } })
+
+    const result = await rdcw({ clientId: 'i', clientSecret: 's' }).inquiry(
+      TRUEMONEY_PAYLOAD,
+    )
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      'https://suba.rdcw.co.th/v2/truemoney',
+    )
+    expect(sentBody()).toEqual({ qr: TRUEMONEY_PAYLOAD })
+    expect(result).toEqual({ valid: expected, data: { amount: 100 } })
+  })
+
+  it('slipok sends validate options', async () => {
+    mockResponse(200, { success: true, data: { success: true } })
+
+    const result = await slipok({
+      branchId: 'b',
+      apiKey: 'k',
+      validate: { amount: 100, log: true },
+    }).inquiry('qr')
+
+    expect(sentBody()).toEqual({ data: 'qr', amount: 100, log: true })
+    expect(result.valid).toBe(true)
+  })
+
+  it.each([1011, 1012, 1013, 1014])(
+    'slipok returns valid false for code %i',
+    async (code) => {
+      const body = { code, message: 'rejected' }
+      mockResponse(400, body)
+
+      const result = await slipok({ branchId: 'b', apiKey: 'k' }).inquiry('qr')
+
+      expect(result).toEqual({ valid: false, data: body })
+    },
+  )
+
+  it('slipok throws when the bank has not confirmed the slip yet', async () => {
+    mockResponse(400, { code: 1010, message: 'delay', data: { delay: 8 } })
+
+    await expect(
+      slipok({ branchId: 'b', apiKey: 'k' }).inquiry('qr'),
+    ).rejects.toMatchObject({ response: { body: { code: 1010 } } })
+  })
+
+  describe.each([
+    [
+      'easyslip',
+      'https://api.easyslip.com',
+      (validate?: EasySlipValidate) => easyslip({ accessToken: 'k', validate }),
+    ],
+    [
+      'thunder',
+      'https://api.thunder.in.th',
+      (validate?: ThunderValidate) => thunder({ apiKey: 'k', validate }),
+    ],
+  ])('%s', (_, baseUrl, create) => {
+    const validate = {
+      matchAmount: 100,
+      matchAccount: true,
+      checkDuplicate: true,
+    }
+    const passing = {
+      isDuplicate: false,
+      matchedAccount: { bankNumber: '1' },
+      isAmountMatched: true,
+    }
+
+    it.each([
+      ['every condition passes', {}, true],
+      ['the amount differs', { isAmountMatched: false }, false],
+      ['the receiver differs', { matchedAccount: null }, false],
+      ['the slip is a duplicate', { isDuplicate: true }, false],
+      ['a result is missing', { isAmountMatched: undefined }, false],
+    ])('maps valid when %s', async (_, override, expected) => {
+      mockResponse(200, { success: true, data: { ...passing, ...override } })
+
+      const result = await create(validate).inquiry('qr')
+
+      expect(sentBody()).toEqual({ payload: 'qr', ...validate })
+      expect(result.valid).toBe(expected)
+    })
+
+    it('ignores conditions that were not requested', async () => {
+      mockResponse(200, {
+        success: true,
+        data: { isDuplicate: true, matchedAccount: null },
+      })
+
+      expect((await create().inquiry('qr')).valid).toBe(true)
+    })
+
+    it('verifies TrueMoney slips', async () => {
+      mockResponse(200, { success: true, data: passing })
+
+      const result = await create().inquiry(TRUEMONEY_PAYLOAD)
+
+      expect(mockFetch.mock.calls[0][0]).toBe(`${baseUrl}/v2/verify/truewallet`)
+      expect(result.valid).toBe(true)
+    })
   })
 })

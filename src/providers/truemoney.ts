@@ -35,7 +35,7 @@ export function truemoney(config: TrueMoneyProviderConfig): Provider {
       const data: any = await response.json()
 
       if (!response.ok) {
-        if (data?.message === 'Transaction not found') {
+        if (data?.err === 'Transaction not found') {
           return {
             valid: false,
             data,
