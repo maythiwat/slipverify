@@ -5,7 +5,7 @@ Unified SDK for verifying Thai bank & e-wallet transfer slip QR codes
 ## Features
 
 - **Unified Interface**: Use a single `inquiry` function with various providers.
-- **Payload Validation**: Uses `promptparse` internally to ensure payloads are structurally valid before hitting the provider APIs.
+- **Payload Validation**: The `kbank`, `scb` and `truemoney` providers use `promptparse` to reject malformed payloads before calling the API.
 - **Flexible & Extensible**: Easily switch between providers, or implement your own.
 - **TypeScript Support**: Fully typed out of the box.
 
@@ -24,35 +24,37 @@ npm install slipverify
 
 ## Supported Providers
 
-**Bank Providers** (Bank Slip QR):
+Providers are listed alphabetically within each group. The order is not a recommendation.
 
-| Provider | Credentials                | Sandbox (via `env`) |
-| -------- | -------------------------- | ------------------- |
-| `scb`    | `apiKey`, `apiSecret`      | ✅                  |
-| `kbank`  | `clientId`, `clientSecret` | ✅                  |
+**Banks:**
 
-**3rd Party Providers** (Bank Slip QR):
+| Provider | Credentials                | Bank slip | TrueMoney slip | Sandbox (via `env`) |
+| -------- | -------------------------- | :-------: | :------------: | :-----------------: |
+| `kbank`  | `clientId`, `clientSecret` |    ✅     |       -        |         ✅          |
+| `scb`    | `apiKey`, `apiSecret`      |    ✅     |       -        |         ✅          |
 
-| Provider    | Credentials                |
-| ----------- | -------------------------- |
-| `rdcw`      | `clientId`, `clientSecret` |
-| `slipok`    | `branchId`, `apiKey`       |
-| `thunder`   | `apiKey`                   |
-| `easyslip`  | `accessToken`              |
-| `slip2sure` | `apiKey`                   |
+**E-wallets:**
 
-> `slip2sure` also accepts TrueMoney slip QR.
+| Provider    | Credentials   | Bank slip | TrueMoney slip |
+| ----------- | ------------- | :-------: | :------------: |
+| `truemoney` | `accessToken` |     -     |       ✅       |
 
-**Non-Bank Providers:**
+**3rd party services:**
 
-| Provider    | Credentials   |
-| ----------- | ------------- |
-| `truemoney` | `accessToken` |
+| Provider    | Credentials                | Bank slip | TrueMoney slip | [`validate`](#validating-slips) | API docs                                                 |
+| ----------- | -------------------------- | :-------: | :------------: | :-----------------------------: | -------------------------------------------------------- |
+| `easyslip`  | `accessToken`              |    ✅     |       ✅       |               ✅                | [Docs](https://document.easyslip.com/en/v2/verify/bank)  |
+| `rdcw`      | `clientId`, `clientSecret` |    ✅     |   ✅ (beta)    |                -                | [Docs](https://slip.rdcw.co.th/docs)                     |
+| `slip2sure` | `apiKey`                   |    ✅     |       ✅       |               ✅                | [Docs](https://docs.slip2sure.com)                       |
+| `slipok`    | `branchId`, `apiKey`       |    ✅     |       -        |               ✅                | [Docs](https://slipok.com/api-documentation/)            |
+| `thunder`   | `apiKey`                   |    ✅     |       ✅       |               ✅                | [Docs](https://document.thunder.in.th/en/v2/verify/bank) |
+
+The slip type is detected from the payload, so no extra option is needed.
 
 ## Usage
 
 ```typescript
-import { inquiry, type SlipVerifyError } from 'slipverify'
+import { inquiry, SlipVerifyError } from 'slipverify'
 import { kbank } from 'slipverify/providers'
 
 const provider = kbank({
@@ -81,90 +83,100 @@ try {
 }
 ```
 
-### Other Providers
+### All Providers
+
+Every provider is called the same way. Only the credentials differ:
 
 ```typescript
 import { inquiry } from 'slipverify'
 import {
-  scb,
+  easyslip,
+  kbank,
   rdcw,
+  scb,
+  slip2sure,
   slipok,
   thunder,
-  easyslip,
-  slip2sure,
   truemoney,
 } from 'slipverify/providers'
 
-// SCB
-await inquiry({
-  provider: scb({ apiKey: '...', apiSecret: '...', env: 'sandbox' }),
-  payload: '00020101021129370016A00000067701...',
+// EasySlip
+const easyslipProvider = easyslip({ accessToken: '...' })
+
+// KBank
+const kbankProvider = kbank({
+  clientId: '...',
+  clientSecret: '...',
+  env: 'sandbox',
 })
 
 // RDCW
-await inquiry({
-  provider: rdcw({ clientId: '...', clientSecret: '...' }),
-  payload: '00020101021129370016A00000067701...',
-})
+const rdcwProvider = rdcw({ clientId: '...', clientSecret: '...' })
+
+// SCB
+const scbProvider = scb({ apiKey: '...', apiSecret: '...', env: 'sandbox' })
+
+// Slip2Sure
+const slip2sureProvider = slip2sure({ apiKey: '...' })
 
 // SlipOK
-await inquiry({
-  provider: slipok({ branchId: '...', apiKey: '...' }),
-  payload: '00020101021129370016A00000067701...',
-})
+const slipokProvider = slipok({ branchId: '...', apiKey: '...' })
 
 // Thunder
-await inquiry({
-  provider: thunder({ apiKey: '...' }),
-  payload: '00020101021129370016A00000067701...',
-})
+const thunderProvider = thunder({ apiKey: '...' })
 
-// EasySlip
-await inquiry({
-  provider: easyslip({ accessToken: '...' }),
-  payload: '00020101021129370016A00000067701...',
+// TrueMoney
+const truemoneyProvider = truemoney({ accessToken: '...' })
+
+const result = await inquiry({ provider: easyslipProvider, payload: '...' })
+```
+
+### Validating Slips
+
+By default, `valid` only tells you that the slip exists. It does not mean that the slip has the right amount, was paid to you, or has not been used before.
+
+Some providers can check these for you. Pass `validate` when creating the provider, and `valid` is then `true` only if every condition passes. Conditions that are not set are not checked.
+
+| Provider    | Amount        | Receiver                                     | Duplicate         | Transfer time |
+| ----------- | ------------- | -------------------------------------------- | ----------------- | ------------- |
+| `easyslip`  | `matchAmount` | `matchAccount` (accounts registered with it) | `checkDuplicate`  | -             |
+| `slip2sure` | `amount`      | `receivers` (sent with the request)          | `check_duplicate` | `max_age`     |
+| `slipok`    | `amount`      | `log` (accounts linked to the branch)        | `log`             | -             |
+| `thunder`   | `matchAmount` | `matchAccount` (accounts registered with it) | `checkDuplicate`  | -             |
+
+```typescript
+// EasySlip and Thunder
+easyslip({
+  accessToken: '...',
+  validate: { matchAmount: 100, matchAccount: true, checkDuplicate: true },
 })
 
 // Slip2Sure
-await inquiry({
-  provider: slip2sure({ apiKey: '...' }),
-  payload: '00020101021129370016A00000067701...',
+slip2sure({
+  apiKey: '...',
+  validate: {
+    amount: 100,
+    max_age: 60, // minutes, or an ISO 8601 time with offset
+    receivers: [{ account: '1234556780' }],
+    check_duplicate: true,
+  },
 })
 
-// TrueMoney
-await inquiry({
-  provider: truemoney({ accessToken: '...' }),
-  payload: '0049000201...',
+// SlipOK (`log` also saves the slip to your branch)
+slipok({
+  branchId: '...',
+  apiKey: '...',
+  validate: { amount: 100, log: true },
 })
 ```
 
-### Slip2Sure: Validate
+When `valid` is `false`, `result.data` holds the provider's response with the reason.
 
-Pass `validate` to have Slip2Sure check the amount, transfer time, receiver and duplicates. `valid` is then `true` only if every condition passes.
-
-```typescript
-const result = await inquiry({
-  provider: slip2sure({
-    apiKey: '...',
-    validate: {
-      amount: 100,
-      max_age: 60, // minutes, or an ISO 8601 time with offset
-      receivers: [{ account: '1234556780' }, { promptpay: '0881112222' }],
-      check_duplicate: true,
-    },
-  }),
-  payload: '00020101021129370016A00000067701...',
-})
-
-// When valid is false, `validate_result.failed` in result.data lists the
-// failed conditions, e.g. ['amount']. It is absent if the slip was not found.
-```
-
-Conditions that are not sent are not checked. See the [Slip2Sure docs](https://docs.slip2sure.com/validate) for all options.
+For the other providers, compare the fields in `result.data` yourself. Fields and units differ between providers: for example, `truemoney` returns `amount` in satang (`20025` is 200.25 THB). Whichever provider you use, also store the transaction reference and reject repeats in your own system.
 
 ## Error Handling
 
-All API errors throw `SlipVerifyError` with full HTTP response context:
+API errors, such as bad credentials, exceeded quota or a slip the bank has not confirmed yet, throw `SlipVerifyError` with full HTTP response context:
 
 ```typescript
 try {
