@@ -1,6 +1,6 @@
 {
   "name": "slipverify",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Unified SDK for verifying Thai bank & e-wallet transfer slip QR codes",
   "author": "Maythiwat Chomchuen <maythiwat.chom@gmail.com>",
   "license": "MIT",
